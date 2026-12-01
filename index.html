@@ -56,12 +56,16 @@ button:active{transform:scale(.98)}
 #reps{color:var(--mute);font-size:15px}
 .bar{height:8px;background:#232925;border-radius:9px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--go);transition:width .3s}
-#lockLayer{display:none;position:fixed;inset:0;z-index:5;background:rgba(0,0,0,.01)}
-body.locked #lockLayer{display:block}
-#unlock{display:none;position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;width:min(320px,90vw);background:#1d2320;border:2px solid var(--go);overflow:hidden}
-body.locked #unlock{display:block}
-#unlock i{position:absolute;inset:0;width:0;background:rgba(198,244,50,.25)}
+/* modo bolso: preto puro = pixels apagados no AMOLED */
+#pocket{display:none;position:fixed;inset:0;z-index:20;background:#000;touch-action:none;user-select:none;-webkit-user-select:none}
+body.pocket #pocket{display:block}
+body.pocket{overflow:hidden}
+#pkInfo{position:absolute;left:0;right:0;top:38%;text-align:center;color:#2c2c2c;font-size:28px}
+#pkInfo small{display:block;font-size:15px;font-family:system-ui,sans-serif;font-weight:600;letter-spacing:.1em;margin-top:4px}
+#unlock{position:absolute;left:50%;bottom:calc(40px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(300px,86vw);background:#000;border:1px solid #262626;color:#3a3a3a;overflow:hidden}
+#unlock i{position:absolute;inset:0;width:0;background:rgba(198,244,50,.18)}
 #unlock span{position:relative}
+#diag{font-size:14px;color:var(--mute);white-space:pre-line}
 /* config */
 .grp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 label{font-size:14px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
@@ -122,7 +126,7 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin:6px 0}
   <button class="big" id="bNext">CONCLUIR</button>
   <div class="row">
     <button id="bPause">Pausar avisos</button>
-    <button id="bLock">Travar tela</button>
+    <button id="bLock">Modo bolso</button>
     <button id="bStop" class="danger">Encerrar</button>
   </div>
   <div class="note" id="wNote"></div>
@@ -171,22 +175,24 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin:6px 0}
     <ol class="steps">
       <li>Instale o app: menu do Chrome ⋮ → <b>Adicionar à tela inicial</b> → Instalar. Abra pelo ícone MURPH.</li>
       <li>Toque em <b>Permitir notificações</b> abaixo e aceite.</li>
-      <li>No app <b>Galaxy Wearable</b> → Notificações do relógio: ative o app <b>Murph</b> (ou o Chrome) e ligue <b>Mostrar com o telefone em uso</b>.</li>
-      <li>Teste os botões e confira se o relógio vibra 1 vez e 2 vezes.</li>
+      <li>No app <b>Galaxy Wearable</b> → <b>Configurações do relógio</b> → <b>Notificações</b>: ative o <b>Murph</b> (se não aparecer, o <b>Chrome</b>). Depois, em <b>Configurações avançadas</b> das notificações, ligue <b>Mostrar com o telefone em uso</b> (o nome varia um pouco conforme a versão).</li>
+      <li>Toque em <b>Testar com a tela apagada</b>, bloqueie o celular pelo botão lateral e espere: em 5 s o relógio deve vibrar 1 vez, e em 12 s, 2 vezes.</li>
+      <li>Se vibrar com a tela apagada mas não com ela acesa, falta o ajuste <b>Mostrar com o telefone em uso</b>.</li>
     </ol>
   </div>
   <div class="note" id="permState"></div>
   <button id="bPerm">Permitir notificações</button>
+  <button id="tDelay">Testar com a tela apagada (5 s)</button>
   <div class="row">
-    <button id="t1">1 vibração (VAI)</button>
-    <button id="t2">2 vibrações (descanso)</button>
+    <button id="t1">1 vibração agora</button>
+    <button id="t2">2 vibrações agora</button>
   </div>
+  <div class="card" id="diag">Diagnóstico aparece aqui depois de um teste.</div>
   <button id="tv">Testar voz</button>
   <button id="bBack2" class="ghost">Voltar</button>
 </section>
 
-<div id="lockLayer"></div>
-<button id="unlock"><i></i><span>Segure para destravar</span></button>
+<div id="pocket"><div id="pkInfo" class="num"><span id="pkClock">00:00</span><small id="pkPhase"></small></div><button id="unlock"><i></i><span>Segure para sair</span></button></div>
 <div id="dlg"><div class="card"><div id="dlgTxt" style="font-size:18px;font-weight:700"></div><div class="row"><button id="dlgNo">Cancelar</button><button id="dlgYes" class="danger">Encerrar</button></div></div></div>
 <div id="toast"></div>
 
@@ -243,15 +249,22 @@ function renderHome(){
 /* ---------- alertas ---------- */
 let reg = null, nseq = 0;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => reg = r).catch(() => {});
+let lastN = 'nenhuma notificação enviada ainda';
 async function notif(title, body){
-  if (!cfg.relogio || !reg || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!cfg.relogio) return (lastN = 'desligado em Configurar → "Notificar o relógio"');
+  if (!('Notification' in window)) return (lastN = 'este navegador não suporta notificações');
+  if (Notification.permission !== 'granted') return (lastN = 'permissão de notificação não concedida');
+  if (!reg){ try { reg = await navigator.serviceWorker.ready; } catch(e){} }
+  if (!reg) return (lastN = 'service worker não carregou (abra pelo app instalado)');
   const tag = 'm' + (++nseq);
   try {
-    await reg.showNotification(title, {body, tag, icon:'icon-192.png', badge:'icon-192.png', silent:false});
+    await reg.showNotification(title, {body, tag, icon:'icon-192.png', badge:'icon-192.png', silent:false, vibrate:[300], requireInteraction:false});
+    lastN = 'enviada ✓ "' + title + '" às ' + new Date().toLocaleTimeString('pt-BR');
     setTimeout(async () => {
       try { (await reg.getNotifications()).forEach(n => { if (n.tag !== 'm' + nseq) n.close(); }); } catch(e){}
     }, 3000);
-  } catch(e){}
+  } catch(e){ lastN = 'erro ao enviar: ' + (e && e.message || e); }
+  return lastN;
 }
 function vib(p){ if (cfg.vibra && navigator.vibrate) try { navigator.vibrate(p); } catch(e){} }
 let vozPt = null;
@@ -340,7 +353,8 @@ function tick(){
   box.className = 'stage ' + cls;
   $('stName').textContent = s.nome; $('phase').textContent = ph; $('count').textContent = cnt;
   $('info').innerHTML = info; $('reps').textContent = reps; $('barFill').style.width = (pct*100).toFixed(1) + '%';
-  $('wNote').textContent = 'Etapa ' + (S.i+1) + ' de ' + S.st.length + ' · mantenha o app aberto e a tela ligada';
+  $('wNote').textContent = 'Etapa ' + (S.i+1) + ' de ' + S.st.length + ' · no bolso, use o Modo bolso (tela preta, app segue rodando)';
+  if (document.body.classList.contains('pocket')){ $('pkClock').textContent = fmt(tot); $('pkPhase').textContent = s.nome.toUpperCase() + ' · ' + ph; }
 }
 function concluir(){
   if (!S) return;
@@ -353,7 +367,7 @@ function fim(ok){
   clearInterval(timer);
   const tot = (Date.now() - S.t0)/1000, m = cfg.meta*60;
   try { lock && lock.release(); } catch(e){}
-  document.body.classList.remove('locked');
+  document.body.classList.remove('pocket');
   $('dTime').textContent = fmt(tot);
   $('dStatus').textContent = !ok ? 'Treino encerrado antes do fim' : tot <= m ? 'Meta batida · ' + fmt(m - tot) + ' abaixo de ' + fmt(m) : 'Concluído · ' + fmt(tot - m) + ' acima da meta';
   $('dSplits').innerHTML = S.splits.map(x => `<tr><td>${x.nome}</td><td>${fmt(x.dur)}</td><td>${fmt(x.acc)}</td><td style="color:${x.dif <= 0 ? 'var(--go)' : 'var(--warn)'}">${x.dif <= 0 ? '−' : '+'}${fmt(Math.abs(x.dif))}</td></tr>`).join('') || '<tr><td>Nenhuma etapa concluída</td></tr>';
@@ -376,15 +390,20 @@ function pausar(){
 }
 function toast(t){ const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2200); }
 
-/* travar tela (bolso) */
+/* modo bolso: tela preta, toques bloqueados, app segue rodando */
 let hold = null;
 const fill = $('unlock').querySelector('i');
+function bolso(on){
+  document.body.classList.toggle('pocket', on);
+  if (on){ acorda(); tick(); try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen({navigationUI:'hide'}).catch(() => {}); } catch(e){} }
+  else { try { document.fullscreenElement && document.exitFullscreen(); } catch(e){} }
+}
 function hStart(e){ e.preventDefault(); const t0 = Date.now(); clearInterval(hold);
-  hold = setInterval(() => { const p = (Date.now()-t0)/1200; fill.style.width = Math.min(100, p*100) + '%'; if (p >= 1){ hEnd(); document.body.classList.remove('locked'); vib(60); } }, 30); }
+  hold = setInterval(() => { const p = (Date.now()-t0)/1500; fill.style.width = Math.min(100, p*100) + '%'; if (p >= 1){ hEnd(); bolso(false); vib(60); } }, 30); }
 function hEnd(){ clearInterval(hold); hold = null; fill.style.width = '0'; }
-['pointerdown'].forEach(ev => $('unlock').addEventListener(ev, hStart));
+$('unlock').addEventListener('pointerdown', hStart);
 ['pointerup','pointerleave','pointercancel'].forEach(ev => $('unlock').addEventListener(ev, hEnd));
-$('unlock').addEventListener('contextmenu', e => e.preventDefault());
+['contextmenu','click'].forEach(ev => $('pocket').addEventListener(ev, e => e.preventDefault()));
 
 /* ---------- configurações ---------- */
 function buildCfg(){
@@ -447,18 +466,29 @@ $('bStart').onclick = async () => {
 };
 $('bNext').onclick = concluir;
 $('bPause').onclick = pausar;
-$('bLock').onclick = () => { document.body.classList.add('locked'); toast('Tela travada · segure o botão para destravar'); };
+$('bLock').onclick = () => bolso(true);
 $('bStop').onclick = () => pergunta('Encerrar o treino agora?', () => fim(false));
 $('bHome').onclick = () => { renderHome(); show('home'); };
 $('bCfg').onclick = () => { buildCfg(); show('cfg'); };
 $('bBack').onclick = () => show('home');
 $('bReset').onclick = () => { fillCfg(DEF); toast('Valores do Projeto 58 carregados · toque em salvar'); };
 $('bSave').onclick = () => { const c = readCfg(); if (!c) return toast('Confira os campos em vermelho'); cfg = c; store.set('murph.cfg', cfg); renderHome(); show('home'); toast('Configurações salvas'); };
-$('bTest').onclick = () => { permState(); show('test'); };
+$('bTest').onclick = () => { permState(); diag(); show('test'); };
 $('bBack2').onclick = () => show('home');
 $('bPerm').onclick = async () => { if ('Notification' in window){ try { await Notification.requestPermission(); } catch(e){} } permState(); };
-$('t1').onclick = () => { if (!cfg.relogio) toast('Ative "Notificar o relógio" nas configurações'); UM('VAI — 7 Pull-ups', 'Teste: 1 vibração'); };
-$('t2').onclick = () => { DOIS('DESCANSO 18s', 'Teste: 2 vibrações'); };
+function diag(extra){
+  const p = 'Notification' in window ? Notification.permission : 'sem suporte';
+  const inst = matchMedia('(display-mode: standalone)').matches ? 'sim' : 'não (aberto no navegador)';
+  $('diag').textContent = 'Permissão: ' + p + '\nApp instalado: ' + inst + '\nService worker: ' + (reg ? 'ok' : 'não carregado') + '\nÚltima notificação: ' + lastN + (extra ? '\n' + extra : '');
+}
+$('t1').onclick = async () => { UM('VAI — 7 Pull-ups', 'Teste: 1 vibração'); setTimeout(() => diag('Apareceu no celular e não no relógio? Veja o passo 3.'), 600); };
+$('t2').onclick = async () => { DOIS('DESCANSO 18s', 'Teste: 2 vibrações'); setTimeout(() => diag('Apareceu no celular e não no relógio? Veja o passo 3.'), 1600); };
+$('tDelay').onclick = () => {
+  toast('Bloqueie o celular agora');
+  setTimeout(() => UM('VAI — 7 Pull-ups', 'Teste com tela apagada: 1 vibração'), 5000);
+  setTimeout(() => DOIS('DESCANSO 18s', 'Teste com tela apagada: 2 vibrações'), 12000);
+  setTimeout(() => diag('Teste com tela apagada concluído.'), 13500);
+};
 $('tv').onclick = () => { const v = cfg.voz; cfg.voz = true; fala('7 barras. Vai!'); cfg.voz = v; };
 
 renderHome();
