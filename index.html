@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d0c">
+<title>Murph</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: treinador de box, seco e direto. IDEA: o placar/relógio de parede do box.
+   PICTURE: o próprio cronômetro gigante. COLOUR: preto-grafite, verde-limão (vai), azul-gelo (descanso), coral (alerta).
+   TYPE: condensada do sistema, números tabulares. LAYOUT: uma coluna, polegar alcança tudo. */
+:root{--bg:#0b0d0c;--card:#151917;--line:#262c29;--ink:#f2f5f1;--mute:#8d968f;--go:#c6f432;--rest:#7cc7ff;--warn:#ff6b57;color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.num{font-variant-numeric:tabular-nums;font-family:"Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;letter-spacing:-.02em}
+.screen{display:none;max-width:560px;margin:0 auto;padding:18px 16px 28px;min-height:100dvh;flex-direction:column;gap:14px}
+.screen.on{display:flex}
+h1{font-size:40px;line-height:1;margin:6px 0 0;letter-spacing:.06em;font-weight:900}
+h2{font-size:20px;margin:8px 0 0}
+.sub{color:var(--mute);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.plan{list-style:none;margin:0;padding:0}
+.plan li{display:grid;grid-template-columns:4.2em 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.plan li:first-child{border-top:0}
+.plan .t{font-size:22px;color:var(--go);text-align:right}
+.plan b{display:block}.plan span{color:var(--mute);font-size:14px}
+.tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;padding-top:10px;border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.tot .num{font-size:20px;color:var(--ink)}
+button{font:inherit;font-weight:700;border-radius:14px;border:1px solid var(--line);background:#1d2320;color:var(--ink);min-height:48px;padding:10px 14px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+button:active{transform:scale(.98)}
+.big{background:var(--go);color:#111;border:0;font-size:22px;min-height:64px;letter-spacing:.08em;font-weight:900}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:10px}
+.ghost{background:transparent}
+.danger{color:var(--warn);border-color:#4a2622}
+/* treino */
+#clock{font-size:clamp(78px,26vw,132px);line-height:.9;text-align:center;margin-top:4px}
+.meta{display:flex;justify-content:space-between;color:var(--mute);font-size:15px}
+.meta b{color:var(--ink)}
+#delta.ok{color:var(--go)}#delta.bad{color:var(--warn)}
+.stage{border-radius:22px;padding:16px;background:var(--card);border:1px solid var(--line);text-align:center;display:flex;flex-direction:column;gap:6px}
+#stName{font-size:26px;font-weight:900;letter-spacing:.04em;text-transform:uppercase}
+#phase{font-size:20px;font-weight:900;letter-spacing:.12em;border-radius:999px;padding:6px 16px;align-self:center}
+.p-go #phase{background:var(--go);color:#111}
+.p-rest #phase{background:var(--rest);color:#06213a}
+.p-run #phase{background:#2a332e;color:var(--ink)}
+.p-end #phase{background:var(--warn);color:#2a0b06}
+.p-off #phase{background:#2a2f2c;color:var(--mute)}
+#count{font-size:clamp(64px,22vw,104px);line-height:.95}
+.p-go #count{color:var(--go)}.p-rest #count{color:var(--rest)}.p-end #count{color:var(--warn)}
+#info{font-size:18px}
+#reps{color:var(--mute);font-size:15px}
+.bar{height:8px;background:#232925;border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--go);transition:width .3s}
+#lockLayer{display:none;position:fixed;inset:0;z-index:5;background:rgba(0,0,0,.01)}
+body.locked #lockLayer{display:block}
+#unlock{display:none;position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;width:min(320px,90vw);background:#1d2320;border:2px solid var(--go);overflow:hidden}
+body.locked #unlock{display:block}
+#unlock i{position:absolute;inset:0;width:0;background:rgba(198,244,50,.25)}
+#unlock span{position:relative}
+/* config */
+.grp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+label{font-size:14px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+input[type=number]{font:inherit;font-size:20px;font-weight:700;text-align:center;background:#0f1211;color:var(--go);border:1px solid var(--line);border-radius:12px;height:48px;width:100%}
+.chk{flex-direction:row;align-items:center;gap:10px;color:var(--ink);font-size:16px;min-height:44px}
+.chk input{width:24px;height:24px;accent-color:var(--go)}
+.calc{display:flex;justify-content:space-between;font-size:15px;color:var(--mute)}
+.calc b{color:var(--ink)}
+.hist{list-style:none;margin:0;padding:0}
+.hist li{display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.hist li:first-child{border-top:0}
+.splits{width:100%;border-collapse:collapse;font-size:15px}
+.splits td{padding:8px 4px;border-top:1px solid var(--line)}
+.splits td+td{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+ol.steps{margin:0;padding-left:20px}ol.steps li{margin:6px 0}
+.note{font-size:14px;color:var(--mute)}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:9;padding:20px}
+#dlg.on{display:flex}
+#dlg .card{max-width:380px;width:100%;display:flex;flex-direction:column;gap:14px}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#232925;padding:10px 16px;border-radius:12px;display:none;z-index:10;font-size:15px}
+</style>
+</head>
+<body>
+
+<!-- INÍCIO -->
+<section id="home" class="screen on">
+  <div>
+    <h1>MURPH</h1>
+    <div class="sub" id="homeSub">Projeto 58</div>
+  </div>
+  <div class="card">
+    <ol class="plan" id="plan"></ol>
+    <div class="tot"><span>Planejado · meta <b id="hMeta" class="num"></b></span><span class="num" id="hPlan"></span></div>
+  </div>
+  <button class="big" id="bStart">INICIAR</button>
+  <div class="row">
+    <button id="bCfg">Configurar</button>
+    <button id="bTest">Testar alertas</button>
+  </div>
+  <div class="card" id="histCard" hidden>
+    <h2 style="margin:0 0 6px;font-size:16px">Últimos treinos</h2>
+    <ul class="hist" id="hist"></ul>
+  </div>
+</section>
+
+<!-- TREINO -->
+<section id="work" class="screen">
+  <div id="clock" class="num">00:00</div>
+  <div class="meta"><span>Meta <b id="wMeta" class="num"></b></span><span id="delta"></span></div>
+  <div class="stage p-run" id="stage">
+    <div id="stName">Corrida 1</div>
+    <div id="phase">CORRENDO</div>
+    <div id="count" class="num">00:00</div>
+    <div id="info"></div>
+    <div class="bar"><i id="barFill"></i></div>
+    <div id="reps"></div>
+  </div>
+  <button class="big" id="bNext">CONCLUIR</button>
+  <div class="row">
+    <button id="bPause">Pausar avisos</button>
+    <button id="bLock">Travar tela</button>
+    <button id="bStop" class="danger">Encerrar</button>
+  </div>
+  <div class="note" id="wNote"></div>
+</section>
+
+<!-- RESULTADO -->
+<section id="done" class="screen">
+  <h1>MURPH</h1>
+  <div class="sub" id="dStatus"></div>
+  <div id="dTime" class="num" style="font-size:clamp(72px,24vw,120px);line-height:.9;text-align:center"></div>
+  <div class="card"><table class="splits"><tbody id="dSplits"></tbody></table></div>
+  <button class="big" id="bHome">VOLTAR</button>
+</section>
+
+<!-- CONFIG -->
+<section id="cfg" class="screen">
+  <h1 style="font-size:28px">Configurações</h1>
+  <form id="cfgForm" class="card" style="display:flex;flex-direction:column;gap:16px" onsubmit="return false">
+    <div class="grp">
+      <label>Meta total (min)<input type="number" data-k="meta" min="1" max="300" step="1"></label>
+      <label>Distância das corridas (m)<input type="number" data-k="dist" min="100" max="10000" step="100"></label>
+      <label>Corrida 1 — previsto (min)<input type="number" data-k="run1" min="1" max="120" step="0.5"></label>
+      <label>Corrida 2 — previsto (min)<input type="number" data-k="run2" min="1" max="120" step="0.5"></label>
+    </div>
+    <div id="exFields"></div>
+    <div>
+      <label class="chk"><input type="checkbox" data-k="relogio">Notificar o relógio</label>
+      <label class="chk"><input type="checkbox" data-k="vibra">Vibrar o celular</label>
+      <label class="chk"><input type="checkbox" data-k="voz">Comandos de voz</label>
+      <label class="chk"><input type="checkbox" data-k="prepara">Voz "prepara" 3 s antes</label>
+    </div>
+    <div class="calc"><span>Tempo planejado</span><b id="cPlan" class="num"></b></div>
+    <div class="calc"><span>Margem até a meta</span><b id="cMarg" class="num"></b></div>
+  </form>
+  <button class="big" id="bSave">SALVAR</button>
+  <div class="row">
+    <button id="bReset">Restaurar Projeto 58</button>
+    <button id="bBack" class="ghost">Voltar</button>
+  </div>
+</section>
+
+<!-- TESTE -->
+<section id="test" class="screen">
+  <h1 style="font-size:28px">Testar alertas</h1>
+  <div class="card">
+    <ol class="steps">
+      <li>Instale o app: menu do Chrome ⋮ → <b>Adicionar à tela inicial</b> → Instalar. Abra pelo ícone MURPH.</li>
+      <li>Toque em <b>Permitir notificações</b> abaixo e aceite.</li>
+      <li>No app <b>Galaxy Wearable</b> → Notificações do relógio: ative o app <b>Murph</b> (ou o Chrome) e ligue <b>Mostrar com o telefone em uso</b>.</li>
+      <li>Teste os botões e confira se o relógio vibra 1 vez e 2 vezes.</li>
+    </ol>
+  </div>
+  <div class="note" id="permState"></div>
+  <button id="bPerm">Permitir notificações</button>
+  <div class="row">
+    <button id="t1">1 vibração (VAI)</button>
+    <button id="t2">2 vibrações (descanso)</button>
+  </div>
+  <button id="tv">Testar voz</button>
+  <button id="bBack2" class="ghost">Voltar</button>
+</section>
+
+<div id="lockLayer"></div>
+<button id="unlock"><i></i><span>Segure para destravar</span></button>
+<div id="dlg"><div class="card"><div id="dlgTxt" style="font-size:18px;font-weight:700"></div><div class="row"><button id="dlgNo">Cancelar</button><button id="dlgYes" class="danger">Encerrar</button></div></div></div>
+<div id="toast"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEF = {
+  meta: 58, dist: 1600, run1: 10, run2: 11,
+  ex: [
+    {nome: 'Pull-ups',   voz: 'barras',       total: 100, serie: 7,  exec: 14, desc: 18},
+    {nome: 'Push-ups',   voz: 'flexões',      total: 200, serie: 4,  exec: 8,  desc: 11},
+    {nome: 'Air squats', voz: 'agachamentos', total: 300, serie: 20, exec: 35, desc: 9}
+  ],
+  relogio: true, vibra: true, voz: true, prepara: true
+};
+const clone = o => JSON.parse(JSON.stringify(o));
+const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s/60)%60, x = s%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : String(m).padStart(2,'0')) + ':' + String(x).padStart(2,'0'); };
+const store = {
+  get(k, d){ try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
+};
+function valid(c){
+  try { return c && c.ex && c.ex.length === 3 && c.ex.every(e => e.total > 0 && e.serie > 0 && e.exec > 0 && e.desc >= 0) && c.meta > 0 ? c : null; }
+  catch(e){ return null; }
+}
+let cfg = valid(store.get('murph.cfg', null)) || clone(DEF);
+
+/* ---------- plano ---------- */
+function stages(c){
+  const st = [{tipo:'run', nome:'Corrida 1', alvo: c.run1*60, dist: c.dist}];
+  c.ex.forEach(e => {
+    const n = Math.ceil(e.total / e.serie);
+    st.push({tipo:'ex', nome:e.nome, voz:e.voz, total:e.total, serie:e.serie, exec:e.exec, desc:e.desc, n, alvo: n*(e.exec+e.desc)});
+  });
+  st.push({tipo:'run', nome:'Corrida 2', alvo: c.run2*60, dist: c.dist});
+  let acc = 0; st.forEach(s => { acc += s.alvo; s.acc = acc; });
+  return st;
+}
+const repsDa = (s, k) => k < s.n ? s.serie : s.total - s.serie*(s.n-1);
+
+function renderHome(){
+  const st = stages(cfg);
+  $('plan').innerHTML = st.map(s => `<li><div class="t num">${fmt(s.acc)}</div><div><b>${s.tipo==='run' ? s.nome + ' · ' + s.dist + ' m' : s.total + ' ' + s.nome}</b><span>${s.tipo==='run' ? 'previsto ' + fmt(s.alvo) : s.n + ' séries de ' + s.serie + ' · ' + s.exec + 's + ' + s.desc + 's descanso'}</span></div></li>`).join('');
+  $('hMeta').textContent = fmt(cfg.meta*60);
+  $('hPlan').textContent = fmt(st[st.length-1].acc);
+  const same = JSON.stringify(cfg) === JSON.stringify(DEF);
+  $('homeSub').textContent = same ? 'Projeto 58 · sem partição' : 'Estratégia personalizada · sem partição';
+  const h = store.get('murph.hist', []);
+  $('histCard').hidden = !h.length;
+  $('hist').innerHTML = h.slice(0,5).map(r => `<li><span>${r.data}${r.ok ? '' : ' · interrompido'}</span><b class="num">${fmt(r.total)}</b></li>`).join('');
+}
+
+/* ---------- alertas ---------- */
+let reg = null, nseq = 0;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => reg = r).catch(() => {});
+async function notif(title, body){
+  if (!cfg.relogio || !reg || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const tag = 'm' + (++nseq);
+  try {
+    await reg.showNotification(title, {body, tag, icon:'icon-192.png', badge:'icon-192.png', silent:false});
+    setTimeout(async () => {
+      try { (await reg.getNotifications()).forEach(n => { if (n.tag !== 'm' + nseq) n.close(); }); } catch(e){}
+    }, 3000);
+  } catch(e){}
+}
+function vib(p){ if (cfg.vibra && navigator.vibrate) try { navigator.vibrate(p); } catch(e){} }
+let vozPt = null;
+function pegaVoz(){ try { const v = speechSynthesis.getVoices(); vozPt = v.find(x => /pt[-_]BR/i.test(x.lang)) || v.find(x => /^pt/i.test(x.lang)) || null; } catch(e){} }
+if ('speechSynthesis' in window){ pegaVoz(); speechSynthesis.onvoiceschanged = pegaVoz; }
+function fala(t){
+  if (!cfg.voz || !('speechSynthesis' in window)) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; if (vozPt) u.voice = vozPt; u.rate = 1.05; speechSynthesis.speak(u); } catch(e){}
+}
+const UM = (t, b) => { notif(t, b); vib(400); };
+const DOIS = (t, b) => { notif(t, b); setTimeout(() => notif(t, b), 1000); vib([250,200,250]); };
+
+/* ---------- treino ---------- */
+let S = null, timer = null, lock = null;
+async function acorda(){ try { if ('wakeLock' in navigator && !lock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => lock = null); } } catch(e){} }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S) { acorda(); tick(); } });
+
+function show(id){ document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); window.scrollTo(0,0); }
+
+function start(){
+  S = {st: stages(cfg), i: 0, t0: Date.now(), avisos: true, splits: [], metaDita: false};
+  S.st0 = S.t0;
+  $('wMeta').textContent = fmt(cfg.meta*60);
+  show('work'); acorda(); entra();
+  clearInterval(timer); timer = setInterval(tick, 200);
+}
+function entra(){
+  const s = S.st[S.i], now = Date.now();
+  S.sT0 = now; S.alvoDito = false;
+  if (s.tipo === 'ex'){
+    S.c = {k: 1, fase: 'exec', f0: now, prep: false, fim: false};
+    UM(s.nome.toUpperCase() + ' — VAI', 'Série 1/' + s.n + ' · ' + repsDa(s,1) + ' reps');
+    fala(s.nome + '. ' + repsDa(s,1) + ' ' + s.voz + '. Vai!');
+  } else {
+    S.c = null;
+    UM(s.nome.toUpperCase(), s.dist + ' m · previsto ' + fmt(s.alvo));
+    fala(s.nome + '. ' + s.dist + ' metros.');
+  }
+  $('bNext').textContent = S.i === S.st.length-1 ? 'FINALIZAR MURPH' : 'CONCLUIR ' + (s.tipo === 'run' ? 'CORRIDA' : s.nome.toUpperCase());
+  tick();
+}
+function ciclo(s, now){
+  const c = S.c; if (!S.avisos || c.fim) return;
+  let ev = null, guard = 0;
+  while (guard++ < 500){
+    const el = (now - c.f0)/1000;
+    if (c.fase === 'exec'){
+      if (el < s.exec) break;
+      if (c.k >= s.n){ c.fim = true; ev = 'fim'; break; }
+      c.fase = 'desc'; c.f0 += s.exec*1000; c.prep = false; ev = 'desc';
+    } else {
+      if (!c.prep && cfg.prepara && s.desc >= 5 && s.desc - el <= 3 && el < s.desc){ c.prep = true; if (!ev) fala('Prepara'); }
+      if (el < s.desc) break;
+      c.k++; c.fase = 'exec'; c.f0 += s.desc*1000; ev = 'exec';
+    }
+  }
+  if (ev === 'desc'){ DOIS('DESCANSO ' + s.desc + 's', s.nome + ' · série ' + c.k + '/' + s.n + ' feita'); fala('Descanso'); }
+  if (ev === 'exec'){ UM('VAI — ' + repsDa(s,c.k) + ' ' + s.nome, 'Série ' + c.k + '/' + s.n); fala(repsDa(s,c.k) + ' ' + s.voz + '. Vai!'); }
+  if (ev === 'fim'){ DOIS('ÚLTIMA SÉRIE FEITA', 'Termine e toque em concluir'); fala('Última série. Termine as repetições e conclua.'); }
+}
+function tick(){
+  if (!S) return;
+  const now = Date.now(), tot = (now - S.t0)/1000, s = S.st[S.i], sEl = (now - S.sT0)/1000;
+  if (s.tipo === 'ex') ciclo(s, now);
+  $('clock').textContent = fmt(tot);
+  const ref = S.splits.length ? S.splits[S.splits.length-1].dif : 0;
+  $('delta').textContent = S.splits.length ? (ref <= 0 ? '▼ ' + fmt(-ref) + ' adiantado' : '▲ ' + fmt(ref) + ' atrasado') : 'Falta ' + fmt(cfg.meta*60 - tot);
+  $('delta').className = S.splits.length ? (ref <= 0 ? 'ok' : 'bad') : '';
+  if (!S.metaDita && tot >= cfg.meta*60){ S.metaDita = true; fala('Tempo da meta atingido. Continue!'); }
+  const box = $('stage'); let cls, ph, cnt, info, reps = '', pct;
+  if (s.tipo === 'run'){
+    cls = 'p-run'; ph = 'CORRENDO'; cnt = fmt(sEl);
+    info = s.dist + ' m · previsto ' + fmt(s.alvo); pct = Math.min(1, sEl/s.alvo);
+    if (sEl > s.alvo){ cls = 'p-end'; ph = 'ACIMA DO PREVISTO'; if (!S.alvoDito){ S.alvoDito = true; fala('Tempo previsto da corrida.'); } }
+    reps = 'Tempo de prova previsto ao concluir: ' + fmt(s.acc);
+  } else {
+    const c = S.c, el = (now - c.f0)/1000, feitas = c.k > 1 ? (c.k-1)*s.serie : 0;
+    const prontas = c.fase === 'desc' || c.fim ? feitas + repsDa(s, c.k) : feitas;
+    pct = Math.min(1, prontas / s.total);
+    reps = Math.min(prontas, s.total) + ' de ' + s.total + ' reps (estimado) · etapa ' + fmt(sEl) + ' / ' + fmt(s.alvo);
+    if (!S.avisos){ cls = 'p-off'; ph = 'AVISOS PAUSADOS'; cnt = fmt(sEl); info = 'Toque em retomar para seguir as séries'; }
+    else if (c.fim){ cls = 'p-end'; ph = 'TERMINE E CONCLUA'; cnt = fmt(el); info = 'Todas as ' + s.n + ' séries passaram'; }
+    else if (c.fase === 'exec'){ cls = 'p-go'; ph = 'VAI'; cnt = String(Math.ceil(s.exec - el)); info = 'Série ' + c.k + '/' + s.n + ' · <b>' + repsDa(s, c.k) + ' reps</b>'; }
+    else { cls = 'p-rest'; ph = 'DESCANSO'; cnt = String(Math.ceil(s.desc - el)); info = 'Próxima: série ' + (c.k+1) + '/' + s.n + ' · ' + repsDa(s, c.k+1) + ' reps'; }
+  }
+  box.className = 'stage ' + cls;
+  $('stName').textContent = s.nome; $('phase').textContent = ph; $('count').textContent = cnt;
+  $('info').innerHTML = info; $('reps').textContent = reps; $('barFill').style.width = (pct*100).toFixed(1) + '%';
+  $('wNote').textContent = 'Etapa ' + (S.i+1) + ' de ' + S.st.length + ' · mantenha o app aberto e a tela ligada';
+}
+function concluir(){
+  if (!S) return;
+  const now = Date.now(), s = S.st[S.i], tot = (now - S.t0)/1000;
+  S.splits.push({nome: s.nome, dur: (now - S.sT0)/1000, acc: tot, plan: s.acc, dif: tot - s.acc});
+  if (S.i >= S.st.length-1) return fim(true);
+  S.i++; S.avisos = true; $('bPause').textContent = 'Pausar avisos'; entra();
+}
+function fim(ok){
+  clearInterval(timer);
+  const tot = (Date.now() - S.t0)/1000, m = cfg.meta*60;
+  try { lock && lock.release(); } catch(e){}
+  document.body.classList.remove('locked');
+  $('dTime').textContent = fmt(tot);
+  $('dStatus').textContent = !ok ? 'Treino encerrado antes do fim' : tot <= m ? 'Meta batida · ' + fmt(m - tot) + ' abaixo de ' + fmt(m) : 'Concluído · ' + fmt(tot - m) + ' acima da meta';
+  $('dSplits').innerHTML = S.splits.map(x => `<tr><td>${x.nome}</td><td>${fmt(x.dur)}</td><td>${fmt(x.acc)}</td><td style="color:${x.dif <= 0 ? 'var(--go)' : 'var(--warn)'}">${x.dif <= 0 ? '−' : '+'}${fmt(Math.abs(x.dif))}</td></tr>`).join('') || '<tr><td>Nenhuma etapa concluída</td></tr>';
+  const h = store.get('murph.hist', []);
+  const dt = new Date(); h.unshift({data: dt.toLocaleDateString('pt-BR') + ' ' + dt.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}), total: tot, ok, splits: S.splits});
+  store.set('murph.hist', h.slice(0, 30));
+  if (ok){ UM('MURPH CONCLUÍDO', fmt(tot)); fala('Murph concluído! Tempo ' + Math.floor(tot/60) + ' minutos e ' + Math.round(tot%60) + ' segundos.'); }
+  S = null; show('done');
+}
+function pausar(){
+  if (!S || S.st[S.i].tipo !== 'ex') return toast('Os avisos só existem nas etapas de exercício');
+  S.avisos = !S.avisos;
+  if (S.avisos){
+    const s = S.st[S.i], c = S.c;
+    if (!c.fim){ if (c.fase === 'desc') c.k++; c.fase = 'exec'; c.f0 = Date.now(); c.prep = false;
+      UM('VAI — ' + repsDa(s,c.k) + ' ' + s.nome, 'Série ' + c.k + '/' + s.n); fala(repsDa(s,c.k) + ' ' + s.voz + '. Vai!'); }
+  }
+  $('bPause').textContent = S.avisos ? 'Pausar avisos' : 'Retomar avisos';
+  tick();
+}
+function toast(t){ const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(e._t); e._t = setTimeout(() => e.style.display = 'none', 2200); }
+
+/* travar tela (bolso) */
+let hold = null;
+const fill = $('unlock').querySelector('i');
+function hStart(e){ e.preventDefault(); const t0 = Date.now(); clearInterval(hold);
+  hold = setInterval(() => { const p = (Date.now()-t0)/1200; fill.style.width = Math.min(100, p*100) + '%'; if (p >= 1){ hEnd(); document.body.classList.remove('locked'); vib(60); } }, 30); }
+function hEnd(){ clearInterval(hold); hold = null; fill.style.width = '0'; }
+['pointerdown'].forEach(ev => $('unlock').addEventListener(ev, hStart));
+['pointerup','pointerleave','pointercancel'].forEach(ev => $('unlock').addEventListener(ev, hEnd));
+$('unlock').addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- configurações ---------- */
+function buildCfg(){
+  $('exFields').innerHTML = cfg.ex.map((e, i) => `
+    <div style="border-top:1px solid var(--line);padding-top:12px">
+      <h2 style="margin:0 0 8px;font-size:17px">${e.nome}</h2>
+      <div class="grp">
+        <label>Total de reps<input type="number" data-e="${i}" data-k="total" min="1" max="2000" step="1"></label>
+        <label>Reps por série<input type="number" data-e="${i}" data-k="serie" min="1" max="500" step="1"></label>
+        <label>Execução (s)<input type="number" data-e="${i}" data-k="exec" min="1" max="600" step="1"></label>
+        <label>Descanso (s)<input type="number" data-e="${i}" data-k="desc" min="0" max="600" step="1"></label>
+      </div>
+    </div>`).join('');
+  fillCfg(cfg);
+}
+function fillCfg(c){
+  document.querySelectorAll('#cfgForm input').forEach(inp => {
+    const k = inp.dataset.k, e = inp.dataset.e;
+    const v = e !== undefined ? c.ex[e][k] : c[k];
+    if (inp.type === 'checkbox') inp.checked = !!v; else inp.value = v;
+  });
+  calcCfg();
+}
+function readCfg(){
+  const c = clone(cfg); let ok = true;
+  document.querySelectorAll('#cfgForm input').forEach(inp => {
+    const k = inp.dataset.k, e = inp.dataset.e;
+    let v = inp.type === 'checkbox' ? inp.checked : Number(inp.value);
+    if (inp.type !== 'checkbox'){
+      if (inp.value === '' || !isFinite(v) || v < Number(inp.min) || v > Number(inp.max)) { ok = false; inp.style.borderColor = 'var(--warn)'; }
+      else inp.style.borderColor = '';
+    }
+    if (e !== undefined) c.ex[e][k] = v; else c[k] = v;
+  });
+  return ok ? c : null;
+}
+function calcCfg(){
+  const c = readCfg(); if (!c){ $('cPlan').textContent = '—'; $('cMarg').textContent = '—'; return; }
+  const st = stages(c), p = st[st.length-1].acc, m = c.meta*60 - p;
+  $('cPlan').textContent = fmt(p);
+  $('cMarg').textContent = (m < 0 ? '−' : '') + fmt(Math.abs(m));
+  $('cMarg').style.color = m < 0 ? 'var(--warn)' : 'var(--go)';
+}
+$('cfgForm').addEventListener('input', calcCfg);
+
+/* ---------- diálogo ---------- */
+function pergunta(t, yes){ $('dlgTxt').textContent = t; $('dlg').classList.add('on');
+  $('dlgYes').onclick = () => { $('dlg').classList.remove('on'); yes(); }; $('dlgNo').onclick = () => $('dlg').classList.remove('on'); }
+
+/* ---------- teste ---------- */
+function permState(){
+  const p = !('Notification' in window) ? 'indisponível neste navegador' : Notification.permission === 'granted' ? 'permitidas ✓' : Notification.permission === 'denied' ? 'bloqueadas — libere nas configurações do Android' : 'ainda não permitidas';
+  $('permState').textContent = 'Notificações: ' + p + (reg ? '' : ' · app ainda não instalado/carregado');
+}
+
+/* ---------- eventos ---------- */
+$('bStart').onclick = async () => {
+  if ('Notification' in window && Notification.permission === 'default' && cfg.relogio){ try { await Notification.requestPermission(); } catch(e){} }
+  fala(''); start();
+};
+$('bNext').onclick = concluir;
+$('bPause').onclick = pausar;
+$('bLock').onclick = () => { document.body.classList.add('locked'); toast('Tela travada · segure o botão para destravar'); };
+$('bStop').onclick = () => pergunta('Encerrar o treino agora?', () => fim(false));
+$('bHome').onclick = () => { renderHome(); show('home'); };
+$('bCfg').onclick = () => { buildCfg(); show('cfg'); };
+$('bBack').onclick = () => show('home');
+$('bReset').onclick = () => { fillCfg(DEF); toast('Valores do Projeto 58 carregados · toque em salvar'); };
+$('bSave').onclick = () => { const c = readCfg(); if (!c) return toast('Confira os campos em vermelho'); cfg = c; store.set('murph.cfg', cfg); renderHome(); show('home'); toast('Configurações salvas'); };
+$('bTest').onclick = () => { permState(); show('test'); };
+$('bBack2').onclick = () => show('home');
+$('bPerm').onclick = async () => { if ('Notification' in window){ try { await Notification.requestPermission(); } catch(e){} } permState(); };
+$('t1').onclick = () => { if (!cfg.relogio) toast('Ative "Notificar o relógio" nas configurações'); UM('VAI — 7 Pull-ups', 'Teste: 1 vibração'); };
+$('t2').onclick = () => { DOIS('DESCANSO 18s', 'Teste: 2 vibrações'); };
+$('tv').onclick = () => { const v = cfg.voz; cfg.voz = true; fala('7 barras. Vai!'); cfg.voz = v; };
+
+renderHome();
+}
+</script>
+</body>
+</html>
