@@ -158,6 +158,11 @@ ol.steps{margin:0;padding-left:20px}ol.steps li{margin:6px 0}
       <label class="chk"><input type="checkbox" data-k="voz">Comandos de voz</label>
       <label class="chk"><input type="checkbox" data-k="prepara">Voz "prepara" 3 s antes</label>
     </div>
+    <div class="grp">
+      <label>Vibrações no descanso<input type="number" data-k="nDesc" min="1" max="4" step="1"></label>
+      <label>Intervalo entre elas (s)<input type="number" data-k="gap" min="0.5" max="4" step="0.5"></label>
+    </div>
+    <div class="note">Início da série = 1 vibração. Se as do descanso emendarem no relógio, aumente o intervalo. Use "Testar alertas" para comparar.</div>
     <div class="calc"><span>Tempo planejado</span><b id="cPlan" class="num"></b></div>
     <div class="calc"><span>Margem até a meta</span><b id="cMarg" class="num"></b></div>
   </form>
@@ -206,7 +211,8 @@ const DEF = {
     {nome: 'Push-ups',   voz: 'flexões',      total: 200, serie: 4,  exec: 8,  desc: 11},
     {nome: 'Air squats', voz: 'agachamentos', total: 300, serie: 20, exec: 35, desc: 9}
   ],
-  relogio: true, vibra: true, voz: true, prepara: true
+  relogio: true, vibra: true, voz: true, prepara: true,
+  nDesc: 2, gap: 2
 };
 const clone = o => JSON.parse(JSON.stringify(o));
 const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s/3600), m = Math.floor(s/60)%60, x = s%60;
@@ -219,7 +225,8 @@ function valid(c){
   try { return c && c.ex && c.ex.length === 3 && c.ex.every(e => e.total > 0 && e.serie > 0 && e.exec > 0 && e.desc >= 0) && c.meta > 0 ? c : null; }
   catch(e){ return null; }
 }
-let cfg = valid(store.get('murph.cfg', null)) || clone(DEF);
+let cfg = valid(store.get('murph.cfg', null));
+cfg = cfg ? Object.assign(clone(DEF), cfg) : clone(DEF);
 
 /* ---------- plano ---------- */
 function stages(c){
@@ -275,7 +282,11 @@ function fala(t){
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'pt-BR'; if (vozPt) u.voice = vozPt; u.rate = 1.05; speechSynthesis.speak(u); } catch(e){}
 }
 const UM = (t, b) => { notif(t, b); vib(400); };
-const DOIS = (t, b) => { notif(t, b); setTimeout(() => notif(t, b), 1000); vib([250,200,250]); };
+const DOIS = (t, b) => {
+  const n = Math.max(1, cfg.nDesc|0), g = Math.max(0.5, cfg.gap)*1000;
+  for (let i = 0; i < n; i++) setTimeout(() => notif(t, b), i*g);
+  const pat = []; for (let i = 0; i < n; i++){ pat.push(250); if (i < n-1) pat.push(g - 250); } vib(pat);
+};
 
 /* ---------- treino ---------- */
 let S = null, timer = null, lock = null;
